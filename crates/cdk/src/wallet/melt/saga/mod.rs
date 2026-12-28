@@ -35,6 +35,7 @@
 use std::collections::HashMap;
 
 use cdk_common::amount::SplitTarget;
+#[cfg(test)]
 use cdk_common::dhke::construct_proofs;
 use cdk_common::wallet::{
     KeysetLoadPolicy, MeltOperationData, MeltPrepareOptions, MeltQuote, MeltSagaState,
@@ -125,9 +126,9 @@ async fn finalize_melt_common<'a>(
                 num_change_proof
             };
 
-            validate_mint_response_signatures(
+            let validated_change = validate_mint_response_signatures(
                 wallet,
-                &change,
+                change,
                 premint_secrets.secrets[..num_change_proof]
                     .iter()
                     .map(|p| &p.blinded_message),
@@ -140,8 +141,7 @@ async fn finalize_melt_common<'a>(
                 .keyset_keys_with_policy(premint_secrets.keyset_id, keyset_policy)
                 .await?;
 
-            let change_proofs = construct_proofs(
-                change,
+            let change_proofs = validated_change.construct_proofs(
                 premint_secrets.secrets[..num_change_proof]
                     .iter()
                     .map(|p| p.r.clone())

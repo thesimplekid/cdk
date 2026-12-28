@@ -22,7 +22,6 @@ use tracing::instrument;
 use zeroize::Zeroize;
 
 use crate::amount::SplitTarget;
-use crate::dhke::construct_proofs;
 use crate::error::Error;
 use crate::mint_url::MintUrl;
 use crate::nuts::nut00::token::Token;
@@ -909,9 +908,9 @@ impl Wallet {
                         .iter()
                         .map(|(_, _, sig)| sig.clone())
                         .collect::<Vec<_>>();
-                    validate_mint_response_signatures(
+                    let validated_signatures = validate_mint_response_signatures(
                         self,
-                        &signatures,
+                        signatures,
                         matched_secrets.iter().map(|(_, p, _)| &p.blinded_message),
                         SignatureAmountValidation::AllowZeroAmountPlaceholder,
                     )
@@ -927,8 +926,7 @@ impl Wallet {
 
                     // Extract signatures, rs, and secrets in matching order
                     // Each tuple (idx, premint, signature) ensures correct pairing
-                    let proofs = construct_proofs(
-                        signatures,
+                    let proofs = validated_signatures.construct_proofs(
                         matched_secrets
                             .iter()
                             .map(|(_, p, _)| p.r.clone())

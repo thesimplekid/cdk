@@ -45,7 +45,7 @@ use tracing::instrument;
 use self::compensation::{MintCompensation, ReleaseMintQuote};
 use self::state::{Finalized, Initial, Prepared, PreparedMintRequest};
 use crate::amount::SplitTarget;
-use crate::dhke::{construct_proofs, hash_to_curve};
+use crate::dhke::hash_to_curve;
 use crate::nuts::nut00::ProofsMethods;
 use crate::nuts::{MintRequest, PreMintSecrets, Proofs, SpendingConditions, State};
 use crate::util::unix_time;
@@ -1058,16 +1058,15 @@ impl<'a> MintSaga<'a, Prepared> {
                 .await?
                 .keys;
 
-            validate_mint_response_signatures(
+            let validated_signatures = validate_mint_response_signatures(
                 wallet,
-                &mint_res.signatures,
+                mint_res.signatures,
                 premint_secrets.secrets.iter().map(|p| &p.blinded_message),
                 SignatureAmountValidation::Exact,
             )
             .await?;
 
-            let proofs = construct_proofs(
-                mint_res.signatures,
+            let proofs = validated_signatures.construct_proofs(
                 premint_secrets.rs(),
                 premint_secrets.secrets(),
                 &keys,

@@ -47,7 +47,6 @@ use tracing::instrument;
 use self::compensation::RemovePendingProofs;
 use self::state::{Finalized, Initial, Prepared};
 use super::ReceiveOptions;
-use crate::dhke::construct_proofs;
 use crate::nuts::nut00::ProofsMethods;
 use crate::nuts::nut10::Kind;
 use crate::nuts::{Conditions, Id, Keys, Proofs, PublicKey, SecretKey, SigFlag, State};
@@ -420,9 +419,9 @@ impl<'a> ReceiveSaga<'a, Prepared> {
 
         // Preserve the pending saga on an invalid response: the mint may have
         // already spent the inputs, so recovery must still be able to retry.
-        validate_mint_response_signatures(
+        let validated_signatures = validate_mint_response_signatures(
             self.wallet,
-            &swap_response.signatures,
+            swap_response.signatures,
             pre_swap
                 .pre_mint_secrets
                 .secrets
@@ -440,8 +439,7 @@ impl<'a> ReceiveSaga<'a, Prepared> {
             );
         })?;
 
-        let recv_proofs = construct_proofs(
-            swap_response.signatures,
+        let recv_proofs = validated_signatures.construct_proofs(
             pre_swap.pre_mint_secrets.rs(),
             pre_swap.pre_mint_secrets.secrets(),
             &keys,

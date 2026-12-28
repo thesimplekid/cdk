@@ -41,7 +41,6 @@ use tracing::instrument;
 
 use self::state::{Finalized, Initial, Prepared};
 use crate::amount::SplitTarget;
-use crate::dhke::construct_proofs;
 use crate::nuts::nut00::ProofsMethods;
 use crate::nuts::{nut10, Proofs, SpendingConditions, State};
 use crate::wallet::blind_signature::{
@@ -305,16 +304,15 @@ impl<'a> SwapSaga<'a, Prepared> {
             .keyset_keys_with_policy(active_keyset_id, KeysetLoadPolicy::default())
             .await?;
 
-        validate_mint_response_signatures(
+        let validated_signatures = validate_mint_response_signatures(
             self.wallet,
-            &swap_response.signatures,
+            swap_response.signatures,
             self.state_data.pre_swap.swap_request.outputs().iter(),
             SignatureAmountValidation::Exact,
         )
         .await?;
 
-        let post_swap_proofs = construct_proofs(
-            swap_response.signatures,
+        let post_swap_proofs = validated_signatures.construct_proofs(
             self.state_data.pre_swap.pre_mint_secrets.rs(),
             self.state_data.pre_swap.pre_mint_secrets.secrets(),
             &active_keys,

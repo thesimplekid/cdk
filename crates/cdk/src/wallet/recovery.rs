@@ -21,7 +21,6 @@ use cdk_common::wallet::{ProofInfo, WalletSagaState};
 use cdk_common::BlindedMessage;
 use tracing::instrument;
 
-use crate::dhke::construct_proofs;
 use crate::nuts::{
     BlindSignature, CheckStateRequest, PreMintSecrets, Proofs, RestoreRequest, RestoreResponse,
     State, SwapRequest,
@@ -345,16 +344,15 @@ impl Wallet {
 
         let keys = self.keyset(keyset_id).await?.keys;
 
-        validate_mint_response_signatures(
+        let validated_signatures = validate_mint_response_signatures(
             self,
-            &signatures,
+            signatures,
             blinded_messages.iter(),
             SignatureAmountValidation::Exact,
         )
         .await?;
 
-        let proofs = construct_proofs(
-            signatures,
+        let proofs = validated_signatures.construct_proofs(
             premints.iter().map(|premint| premint.r.clone()).collect(),
             premints
                 .iter()
@@ -681,9 +679,9 @@ impl Wallet {
         // Load keyset keys for proof construction
         let keys = self.keyset(keyset_id).await?.keys;
 
-        validate_mint_response_signatures(
+        let validated_signatures = validate_mint_response_signatures(
             self,
-            &restore_response.signatures,
+            restore_response.signatures,
             matched
                 .iter()
                 .map(|(_, requested_output)| *requested_output),
@@ -692,8 +690,7 @@ impl Wallet {
         .await?;
 
         // Construct proofs from signatures
-        let proofs = construct_proofs(
-            restore_response.signatures,
+        let proofs = validated_signatures.construct_proofs(
             matched.iter().map(|(p, _)| p.r.clone()).collect(),
             matched.iter().map(|(p, _)| p.secret.clone()).collect(),
             &keys,

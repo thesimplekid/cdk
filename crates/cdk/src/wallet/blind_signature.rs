@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use crate::nuts::{nut12, BlindSignature, BlindedMessage, Id, Keys};
+use crate::dhke::construct_proofs;
+use crate::nuts::{nut12, BlindSignature, BlindedMessage, Id, Keys, Proofs, SecretKey};
+use crate::secret::Secret;
 use crate::wallet::Wallet;
 use crate::{Amount, Error};
 
@@ -13,7 +15,33 @@ pub(crate) enum SignatureAmountValidation {
     AllowZeroAmountPlaceholder,
 }
 
-/// Validate mint-returned blind signatures against the wallet's requested outputs.
+/// Witness proving that every mint-returned [`BlindSignature`] was validated
+/// against the wallet's requested blinded messages (count, keyset ID, amount
+/// policy, and DLEQ proof when present).
+///
+/// Routing wallet proof construction through [`ValidatedSignatures::construct_proofs`]
+/// makes it impossible to unblind unvalidated mint signatures by forgetting the
+/// validation step.
+#[derive(Debug)]
+#[must_use = "ValidatedSignatures must be unblinded into proofs"]
+pub(crate) struct ValidatedSignatures {
+    signatures: Vec<BlindSignature>,
+}
+
+impl ValidatedSignatures {
+    /// Unblinds the validated signatures into wallet [`Proofs`].
+    pub(crate) fn construct_proofs(
+        self,
+        rs: Vec<SecretKey>,
+        secrets: Vec<Secret>,
+        keys: &Keys,
+    ) -> Result<Proofs, Error> {
+        Ok(construct_proofs(self.signatures, rs, secrets, keys)?)
+    }
+}
+
+/// Validate mint-returned blind signatures against the wallet's requested outputs
+/// and return a [`ValidatedSignatures`] witness for proof construction.
 ///
 /// The mint controls the `amount` and `keyset_id` fields in each returned
 /// [`BlindSignature`], so callers must verify those fields against the
@@ -28,10 +56,10 @@ pub(crate) enum SignatureAmountValidation {
 /// cross-checked.
 pub(crate) async fn validate_mint_response_signatures<'a>(
     wallet: &Wallet,
-    signatures: &[BlindSignature],
+    signatures: Vec<BlindSignature>,
     blinded_messages: impl IntoIterator<Item = &'a BlindedMessage>,
     amount_validation: SignatureAmountValidation,
-) -> Result<(), Error> {
+) -> Result<ValidatedSignatures, Error> {
     let blinded_messages = blinded_messages.into_iter().collect::<Vec<_>>();
 
     if signatures.len() != blinded_messages.len() {
@@ -82,5 +110,5 @@ pub(crate) async fn validate_mint_response_signatures<'a>(
         }
     }
 
-    Ok(())
+    Ok(ValidatedSignatures { signatures })
 }
